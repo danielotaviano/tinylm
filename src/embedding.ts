@@ -13,6 +13,14 @@ export class Embedding {
     }
   }
 
+  backward(token: number, grad: number[], lr: number): void {
+    const vector = this.table[token];
+
+    for (let i = 0; i < vector.length; i++) {
+      vector[i] -= lr * grad[i];
+    }
+  }
+
   embed(tokens: Token[]): number[][] {
     const result = [];
     for (let n of tokens) {

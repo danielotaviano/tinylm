@@ -20,6 +20,23 @@ export class Linear {
       this.bias.push(Math.random() * 2 - 1);
     }
   }
+  backward(input: number[], error: number[], lr: number) {
+    const gradInput = new Array(input.length).fill(0);
+
+    for (let i = 0; i < input.length; i++) {
+      for (let j = 0; j < error.length; j++) {
+        const gradw = input[i] * error[j];
+        this.weights[i][j] -= lr * gradw;
+        gradInput[i] += this.weights[i][j] * error[j];
+      }
+    }
+
+    for (let j = 0; j < error.length; j++) {
+      this.bias[j] -= lr * error[j];
+    }
+
+    return gradInput;
+  }
 
   forward(input: number[][]): number[][] {
     const result = [];

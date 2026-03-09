@@ -4,38 +4,43 @@ export interface Tokenizer {
   decode(tokens: Token[]): string;
 }
 
-export class CharacterTokenizer implements Tokenizer {
-  private charToToken: Map<string, Token>;
-  private tokenToChar: Map<Token, string>;
+export class WordTokenizer implements Tokenizer {
+  private vocab: Map<string, Token>;
+  private reverse: Map<Token, string>;
 
   constructor() {
-    this.charToToken = new Map();
-    this.tokenToChar = new Map();
+    this.vocab = new Map();
+    this.reverse = new Map();
   }
 
   encode(text: string): Token[] {
+    const tokens = text.match(/\w+|[^\s\w]/g) ?? [];
     const result: Token[] = [];
-    for (let c of text) {
-      if (!this.charToToken.has(c)) {
-        const token = this.charToToken.size;
-        this.charToToken.set(c, token);
-        this.tokenToChar.set(token, c);
+    for (let c of tokens) {
+      if (!this.vocab.has(c)) {
+        const token = this.vocab.size;
+        this.vocab.set(c, token);
+        this.reverse.set(token, c);
       }
 
-      result.push(this.charToToken.get(c)!);
+      result.push(this.vocab.get(c)!);
     }
     return result;
   }
 
-  decode(tokens: Token[]): string {
+  decode(ids: number[]): string {
     let result = '';
-    for (let t of tokens) {
-      const char = this.tokenToChar.get(t);
-      if (!char) {
-        throw new Error(`Unknown token: ${t}`);
+
+    for (const id of ids) {
+      const token = this.reverse.get(id)!;
+
+      if (/^[^\w\s]+$/.test(token)) {
+        result += token;
+      } else {
+        result += ' ' + token;
       }
-      result += char;
     }
-    return result;
+
+    return result.trim();
   }
 }

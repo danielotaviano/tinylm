@@ -1,37 +1,57 @@
-import { CharacterTokenizer } from './tokenizer';
+import { WordTokenizer } from './tokenizer';
 import { Embedding } from './embedding';
 import { Linear } from './linear';
 import { test } from 'node:test';
 import { softmax } from './softmax';
+import { createTrainingSequences, crossEntropy } from './helper';
 import fs from 'fs';
 
-function main(): void {
-  let text = ``;
-  const vocabSize = new Set([...text]).size;
-  const tokenizer = new CharacterTokenizer();
-  const embedding = new Embedding(vocabSize, 128);
-  const linear = new Linear(128, vocabSize);
-  function predictNext(text: string): string {
-    const tokens = tokenizer.encode(text);
+const text = fs.readFileSync('./input.txt', 'utf8');
+//const text = fs.readFileSync('./input-small.txt', 'utf8');
+const tokenizer = new WordTokenizer();
+const tokens = tokenizer.encode(text);
 
-    const embedded = embedding.embed(tokens);
+const vocabSize = tokens.length;
+const learningRate = 0.01;
+const contextSize = 10;
+const embeddingSize = 4;
+const { inputs, targets } = createTrainingSequences(tokens, contextSize);
 
-    const logits = linear.forward(embedded);
+const linear = new Linear(contextSize * embeddingSize, vocabSize);
+const embedding = new Embedding(vocabSize, embeddingSize);
 
-    const lastLogits = logits[logits.length - 1];
+for (let epoch = 0; epoch < 1000; epoch++) {
+  let totalLoss = 0;
+  for (let i = 0; i < inputs.length; i++) {
+    const contextTokens = inputs[i];
+    const targetToken = targets[i];
 
-    const probs = softmax(lastLogits);
+    const embedded = embedding.embed(contextTokens);
+    const inputVector = embedded.flat();
+    const logits = linear.forward([inputVector]);
+    const probs = softmax(logits[0]);
+    const loss = crossEntropy(probs, targetToken);
+    const error = [...probs];
+    error[targetToken] -= 1;
+    const gradInput = linear.backward(inputVector, error, learningRate);
+    for (let k = 0; k < contextSize; k++) {
+      const grad = gradInput.slice(k * embeddingSize, (k + 1) * embeddingSize);
 
-    const nextToken = probs.indexOf(Math.max(...probs));
-
-    return tokenizer.decode([nextToken]);
+      embedding.backward(contextTokens[k], grad, learningRate);
+    }
+    totalLoss += loss;
   }
-
-  fs.appendFileSync('./output.txt', text);
-  for (let i = 0; i < 100; i++) {
-    const nextChar = predictNext(text);
-    fs.appendFileSync('./output.txt', nextChar);
-    text += nextChar;
+  const avgLoss = totalLoss / inputs.length;
+  if (epoch % 100 === 0) {
+    console.log('epoch', epoch, 'loss', avgLoss);
   }
 }
-main();
+function predictNext(text: string): string {
+  const tokens = tokenizer.encode(text);
+  const embedded = embedding.embed(tokens);
+  const logits = linear.forward(embedded);
+  const lastLogits = logits[logits.length - 1];
+  const probs = softmax(lastLogits);
+  const nextToken = probs.indexOf(Math.max(...probs));
+  return tokenizer.decode([nextToken]);
+}
