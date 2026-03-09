@@ -2,39 +2,36 @@ import { CharacterTokenizer } from './tokenizer';
 import { Embedding } from './embedding';
 import { Linear } from './linear';
 import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { softmax } from './softmax';
+import fs from 'fs';
 
-test('should encode and decode properly', (t) => {
+function main(): void {
+  let text = ``;
+  const vocabSize = new Set([...text]).size;
   const tokenizer = new CharacterTokenizer();
-  const text = 'Hello world!';
-  const tokens = tokenizer.encode(text);
-  const decodedText = tokenizer.decode(tokens);
+  const embedding = new Embedding(vocabSize, 128);
+  const linear = new Linear(128, vocabSize);
+  function predictNext(text: string): string {
+    const tokens = tokenizer.encode(text);
 
-  assert.strictEqual(text.length, tokens.length);
-  assert.strictEqual(text, decodedText);
-});
+    const embedded = embedding.embed(tokens);
 
-test('should embedding', (t) => {
-  const tokenizer = new CharacterTokenizer();
-  const text = 'Hello world!';
-  const tokens = tokenizer.encode(text);
-  const embedding = new Embedding(9, 4);
-  const embedded = embedding.embed(tokens);
+    const logits = linear.forward(embedded);
 
-  assert.strictEqual(embedded.length, text.length);
-  assert.strictEqual(embedded[0].length, 4);
-});
+    const lastLogits = logits[logits.length - 1];
 
-test('should embedding', (t) => {
-  const tokenizer = new CharacterTokenizer();
-  const text = 'Hello world!';
-  const tokens = tokenizer.encode(text);
-  const embedding = new Embedding(9, 4);
-  const embedded = embedding.embed(tokens);
-  const linear = new Linear(4, 1);
-  const result = linear.forward(embedded);
+    const probs = softmax(lastLogits);
 
-    console.log("result linear: ", result);
-  assert.strictEqual(result.length, 12);
-  assert.strictEqual(result[0].length, 1);
-});
+    const nextToken = probs.indexOf(Math.max(...probs));
+
+    return tokenizer.decode([nextToken]);
+  }
+
+  fs.appendFileSync('./output.txt', text);
+  for (let i = 0; i < 100; i++) {
+    const nextChar = predictNext(text);
+    fs.appendFileSync('./output.txt', nextChar);
+    text += nextChar;
+  }
+}
+main();
